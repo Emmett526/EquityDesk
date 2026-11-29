@@ -2,7 +2,35 @@
 
 All notable changes to Equity Desk. Versions follow [semantic versioning](https://semver.org): beta releases are numbered `X.Y.Z-beta.N` and shown in the app as "Beta X.Y.Z". Downloads for every version are on the [Releases](https://github.com/Emmett526/EquityDesk/releases) page.
 
-## Beta 1.1.4 (1.1.0-beta.5) - 2026-11-27 (latest)
+## Beta 1.2.0 (1.2.0-beta.1) - 2026-11-29 (latest)
+
+- New look, still a black-and-amber terminal:
+  - IBM Plex fonts are built in (Plex Mono for prices and tables, Plex Sans for text, Plex Sans Condensed for tabs and headings), so the app looks the same on every PC; numbers line up in columns
+  - Flat square tabs: the tab bar, FIN / VAL / SET tabs and GP panel tabs use an amber underline or amber fill for the open tab instead of rounded pills and solid blocks
+  - Panel headers are dark with an amber edge (the navy bars are gone); cards, dialogs and menus share one style with an amber top line
+  - Quieter buttons (grey outline, amber on hover), inputs with an underline that turns amber when you type, thin dark scrollbars
+  - Clearer table headers, row hover marker, and a calmer chart grid; light mode updated to match
+  - Custom themes (SET > Custom > UI) work as before
+- New tab 8 MACRO (or type MACRO, FRED or ECO), with US macro data from FRED (Federal Reserve Bank of St. Louis):
+  - Rates: Fed funds, 2- and 10-year Treasury, 10y minus 2y, 30-year mortgage. Inflation: CPI, core CPI and core PCE (change over 1 year). Jobs: unemployment, jobs added, jobless claims. Growth: real GDP. Credit: high-yield spread and the dollar index
+  - Each tile shows the latest value and date, the change from the previous figure, a 2-year line and the value a year ago
+  - Treasury yield curve (1 month to 30 years) now vs a year ago, with a note when it is inverted
+  - Needs a free FRED key (SET > Data providers > FRED API key, with Test). Answers are kept for an hour; if FRED can't be reached, the last saved copy is shown and marked
+- Tab order is now 1 DESK, 2 MON, 3 GP, 4 FIN, 5 VAL, 6 QUANTS, 7 NEWS, 8 MACRO, 9 SET. Ctrl+8 opens MACRO, Ctrl+9 opens SET, Ctrl+Shift+9 opens SET > Custom
+- HELP moved into SET (SET > Help) so the 9 tabs fit the number keys. F1, the HELP button, typing HELP and Ctrl+Shift+H still open it
+- News mood with FinBERT (optional): download the model once in SET > Data providers (111 MB from Hugging Face). NEWS then marks each English headline ▲ positive, ▼ negative or ● neutral and shows the average mood at the top. It runs on your PC only, starts only when NEWS needs it and closes after 10 idle minutes, so start-up is not slower. Chinese headlines are not scored
+- yfinance as a backup source (optional, needs Python 3 and `pip install yfinance`): Yahoo stays first for quotes, charts and options. If a Yahoo request fails, the app asks yfinance for the same data. SET > Data providers lets you pick, per screen, "Yahoo, then yfinance" (default), "Yahoo only" or "yfinance first". Without Python the app works exactly as before. "Check yfinance" tests it
+- Options panel shows which source answered (Yahoo or yfinance)
+- Options panel works outside US market hours: when Yahoo sends no implied volatility for a contract (common while the US market is closed, which is the whole Hong Kong day), the app fills it from the nearest strikes, or from 1-year historical volatility if the whole chain has none. Net GEX, the walls, zero gamma and expected move no longer drop to zero. A note says how many contracts were filled, and ATM IV shows "Filled" or "From 1-year HV"
+- New SET > Updates and problem reports:
+  - Copy diagnostics: copies the app version, Windows version, CPU and memory, which data sources and AI are on, and the last 200 lines of the error log, to paste into a bug report. It never includes API keys or your name; your Windows user folder is shown as ~
+  - Open log folder: errors are now written to logs\equitydesk.log in the settings folder (1 MB, then the old part moves to equitydesk.log.old)
+  - Check for updates: looks at the GitHub releases page for a newer version. With "Check for a new version when the app starts" on (the default), a small notice appears at the top right when one is out; ✕ hides it until the next version
+- FIN > Estimates: the price target bar is fixed. Low, Average, High and Price now sit at their real place on the line (labels were shifted left by half their width), labels move to the other side or a second row instead of overlapping when two values are close, and the summary line below has room
+- Ctrl with a numpad number opens that tab with NumLock on or off
+- `npm test` now also checks the IV backup, the update check, FRED parsing, the news mood maths, the Yahoo / yfinance order and the tab order and tab keys
+
+## Beta 1.1.4 (1.1.0-beta.5) - 2026-11-27
 
 - New Options panel in GP (GP > Add > Options, or type GEX, OPT or NVDA GEX), using Yahoo option chains for US stocks and ETFs (refreshed every 5 minutes). It follows the active chart like NEWS:
   - Summary: net gamma exposure (GEX), call wall, put wall, zero gamma (gamma flip), max pain, expected move from the at-the-money straddle, put/call ratios (open interest and volume) and at-the-money implied volatility
@@ -38,6 +66,7 @@ All notable changes to Equity Desk. Versions follow [semantic versioning](https:
 - New tab 6 QUANTS: coming soon
 - CUSTOM (custom indicators and custom UI) moved inside SET: SET has General and Custom at the top. Ctrl+Shift+8, or the commands CUSTOM, IND and UI, open it directly
 - Theme files can name the new tab QUANTS; saved tab orders from older versions still work (missing tabs are added at the end)
+- Source code comments rewritten as short labels by job
 
 ## Beta 1.1.1 (1.1.0-beta.2) - 2026-11-17
 
