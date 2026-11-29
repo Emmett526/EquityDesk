@@ -5,7 +5,7 @@ Charts, monitor, financials, valuation, options and news in one window, with an 
 
 **Latest: Beta 1.1.0 (`1.2.0-beta.1`)** · Closed beta · Windows 10/11 64-bit · by Emmett526
 
-[**Download the latest beta**](https://github.com/Emmett526/EquityDesk/releases/tag/v1.1.0-beta.5) · [All releases](https://github.com/Emmett526/EquityDesk/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/Emmett526/EquityDesk/issues)
+[**Download the latest beta**](https://github.com/Emmett526/EquityDesk/releases#release-v1.2.0-beta.1) · [All releases](https://github.com/Emmett526/EquityDesk/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/Emmett526/EquityDesk/issues)
 
 > [!WARNING]
 > **Research only.** Equity Desk cannot place, change or cancel orders, has no paper trading and never sees your brokerage account. Order books are display only. Prices can be delayed or wrong. Nothing in the app, including the AI assistant, is financial advice.
