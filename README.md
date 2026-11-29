@@ -3,7 +3,7 @@
 **A keyboard-driven, Bloomberg-style equity research terminal for Windows.**
 Charts, monitor, financials, valuation, options and news in one window, with an optional AI assistant that can run free on your own PC.
 
-**Latest: Beta 1.1.4 (`1.1.0-beta.5`)** · Closed beta · Windows 10/11 64-bit · by Emmett526
+**Latest: Beta 1.1.0 (`1.2.0-beta.1`)** · Closed beta · Windows 10/11 64-bit · by Emmett526
 
 [**Download the latest beta**](https://github.com/Emmett526/EquityDesk/releases/tag/v1.1.0-beta.5) · [All releases](https://github.com/Emmett526/EquityDesk/releases) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/Emmett526/EquityDesk/issues)
 
