@@ -2,8 +2,8 @@
 // custom UI themes: looks only (colours, fonts, radius, tab order)
 const fs = require('fs'), path = require('path');
 
-const TABS = ['desk', 'watch', 'gp', 'fin', 'lab', 'quant', 'news', 'set', 'help'];
-const TAB_NAMES = { DESK: 'desk', MON: 'watch', WATCH: 'watch', GP: 'gp', FIN: 'fin', NEWS: 'news', QUANTS: 'quant', QUANT: 'quant', NEW: 'lab', LAB: 'lab', VAL: 'lab', VALUATION: 'lab', SET: 'set', HELP: 'help' };
+const TABS = ['desk', 'watch', 'gp', 'fin', 'lab', 'quant', 'news', 'macro', 'set'];
+const TAB_NAMES = { DESK: 'desk', MON: 'watch', WATCH: 'watch', GP: 'gp', FIN: 'fin', NEWS: 'news', QUANTS: 'quant', QUANT: 'quant', NEW: 'lab', LAB: 'lab', VAL: 'lab', VALUATION: 'lab', MACRO: 'macro', FRED: 'macro', SET: 'set' };
 // colour tokens
 const VARS = ['bg', 'panel', 'panel2', 'panel3', 'line', 'line0', 'line2', 'line3', 'ink', 'ink2', 'hi', 'mut', 'amb', 'amb2', 'yel', 'up', 'dn', 'blu', 'hdr', 'hdrInk', 'tint', 'tint2'];
 // allowed CSS properties
@@ -19,7 +19,8 @@ function tabsFrom(list, dropped) {
   if (!list) return null;
   const arr = (Array.isArray(list) ? list : String(list).split(/[\s,]+/)).map(x => String(x).trim()).filter(Boolean);
   const out = [];
-  for (const x of arr) { const id = TABS.includes(x.toLowerCase()) ? x.toLowerCase() : /^[1-9]$/.test(x) ? TABS[+x - 1] : TAB_NAMES[x.toUpperCase()];
+  for (const x of arr) { if (/^help$/i.test(x)) continue;   // old themes: HELP now lives in SET
+    const id = TABS.includes(x.toLowerCase()) ? x.toLowerCase() : /^[1-9]$/.test(x) ? TABS[+x - 1] : TAB_NAMES[x.toUpperCase()];
     if (id && !out.includes(id)) out.push(id); else if (!id) dropped.push('tab "' + x.slice(0, 20) + '" (tabs can only be reordered)'); }
   return out.length ? [...out, ...TABS.filter(t => !out.includes(t))] : null;
 }

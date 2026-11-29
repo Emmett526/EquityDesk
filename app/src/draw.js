@@ -94,10 +94,10 @@ window.Drawings = (() => {
   function fill(P, col) { if (P.length < 3) return; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(P[0].x, P[0].y); P.slice(1).forEach(p => ctx.lineTo(p.x, p.y)); ctx.closePath(); ctx.fill(); }
   function extend(a, b, both) { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1, k = 1e4 / L; return [both ? { x: a.x - dx * k, y: a.y - dy * k } : a, { x: b.x + dx * k, y: b.y + dy * k }]; }
   function tag(x, y, text, bg, fg, align, font) {
-    ctx.font = font || '11px Consolas, monospace'; const lines = String(text).split('\n'), w = Math.max(...lines.map(s => ctx.measureText(s).width)) + 8, h = lines.length * 14 + 2, X = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, Y = y - h / 2;
+    ctx.font = font || '11px "IBM Plex Mono", Consolas, monospace'; const lines = String(text).split('\n'), w = Math.max(...lines.map(s => ctx.measureText(s).width)) + 8, h = lines.length * 14 + 2, X = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x, Y = y - h / 2;
     ctx.fillStyle = bg; ctx.fillRect(X, Y, w, h); ctx.fillStyle = fg; ctx.textBaseline = 'middle'; lines.forEach((s, i) => ctx.fillText(s, X + 4, Y + 8 + i * 14)); const r = { x: X, y: Y, w, h }; g.rects.push(r); return r;
   }
-  function label(x, y, s, col, base) { ctx.font = '11px Consolas, monospace'; ctx.fillStyle = col; ctx.textBaseline = base || 'bottom'; ctx.fillText(s, x, y); }
+  function label(x, y, s, col, base) { ctx.font = '11px "IBM Plex Mono", Consolas, monospace'; ctx.fillStyle = col; ctx.textBaseline = base || 'bottom'; ctx.fillText(s, x, y); }
   function ellipse(cx, cy, rx, ry, a0 = 0, a1 = Math.PI * 2, hitIt = true) {
     rx = Math.abs(rx); ry = Math.abs(ry); ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(rx, 0.1), Math.max(ry, 0.1), 0, a0, a1); ctx.stroke();
     if (hitIt) { const N = 48, pts = []; for (let i = 0; i <= N; i++) { const a = a0 + (a1 - a0) * i / N; pts.push({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) }); } for (let i = 1; i < pts.length; i++) g.segs.push([pts[i - 1], pts[i]]); }
@@ -272,12 +272,12 @@ window.Drawings = (() => {
       case 'polyline': fill(P, alpha(col, 0.1)); poly(P, P.length > 2 && !(pending && pending.d === d)); break;
       case 'arc': case 'curve': { const cp = ty === 'arc' ? { x: 2 * b.x - (a.x + c.x) / 2, y: 2 * b.y - (a.y + c.y) / 2 } : b; if (ty === 'arc') { ctx.fillStyle = alpha(col, 0.08); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(cp.x, cp.y, c.x, c.y); ctx.closePath(); ctx.fill(); } bez(a, cp, c); break; }
       case 'dcurve': { const m = mid(a, c), c1 = { x: (a.x + m.x) / 2 + (b.x - m.x), y: (a.y + m.y) / 2 + (b.y - m.y) }, c2 = { x: (m.x + c.x) / 2 - (b.x - m.x), y: (m.y + c.y) / 2 - (b.y - m.y) }; bez(a, c1, m); bez(m, c2, c); break; }
-      case 'text': { ctx.font = `${10 + d.width * 2}px Consolas, monospace`; const t = d.text || 'Text', w = ctx.measureText(t).width + 10, h = 14 + d.width * 2;
+      case 'text': { ctx.font = `${10 + d.width * 2}px "IBM Plex Mono", Consolas, monospace`; const t = d.text || 'Text', w = ctx.measureText(t).width + 10, h = 14 + d.width * 2;
         ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(a.x, a.y - h, w, h); ctx.strokeStyle = alpha(col, 0.8); ctx.lineWidth = 1; ctx.strokeRect(a.x, a.y - h, w, h);
         ctx.fillStyle = col; ctx.textBaseline = 'middle'; ctx.fillText(t, a.x + 5, a.y - h / 2); g.rects.push({ x: a.x, y: a.y - h, w, h }); break; }
       case 'note': case 'comment': { ctx.fillStyle = col; ctx.beginPath(); if (ty === 'note') { ctx.arc(a.x, a.y - 12, 6, 0, 7); ctx.fill(); ctx.fillRect(a.x - 1, a.y - 8, 2, 8); } else { ctx.fillRect(a.x - 8, a.y - 20, 16, 12); ctx.beginPath(); ctx.moveTo(a.x - 3, a.y - 8); ctx.lineTo(a.x, a.y); ctx.lineTo(a.x + 3, a.y - 8); ctx.fill(); }
         g.rects.push({ x: a.x - 8, y: a.y - 20, w: 16, h: 20 }); if (d.text) tag(a.x + 10, a.y - 22, d.text, 'rgba(0,0,0,.85)', col); break; }
-      case 'callout': { const t = d.text || 'Callout', r = tag(b.x, b.y, t, alpha(col, 0.9), '#000', 'center', `${11 + d.width}px Consolas, monospace`); ctx.strokeStyle = col; ctx.lineWidth = 1; seg(a, { x: Math.max(r.x, Math.min(a.x, r.x + r.w)), y: a.y < r.y ? r.y : r.y + r.h }); ctx.beginPath(); ctx.arc(a.x, a.y, 2.5, 0, 7); ctx.fillStyle = col; ctx.fill(); break; }
+      case 'callout': { const t = d.text || 'Callout', r = tag(b.x, b.y, t, alpha(col, 0.9), '#000', 'center', `${11 + d.width}px "IBM Plex Mono", Consolas, monospace`); ctx.strokeStyle = col; ctx.lineWidth = 1; seg(a, { x: Math.max(r.x, Math.min(a.x, r.x + r.w)), y: a.y < r.y ? r.y : r.y + r.h }); ctx.beginPath(); ctx.arc(a.x, a.y, 2.5, 0, 7); ctx.fillStyle = col; ctx.fill(); break; }
       case 'pricelabel': { const r = tag(a.x + 8, a.y - 16, fmt(d.pts[0].p), col, '#000'); ctx.strokeStyle = col; ctx.lineWidth = 1; seg(a, { x: r.x, y: r.y + r.h }); break; }
       case 'pricenote': { seg(a, b); ctx.beginPath(); ctx.arc(a.x, a.y, 3, 0, 7); ctx.fillStyle = col; ctx.fill(); tag(b.x + 4, b.y, fmt(d.pts[0].p), col, '#000'); break; }
       case 'signpost': { const top = { x: a.x, y: a.y - 40 }; seg(a, top); tag(top.x, top.y - 9, d.text || 'Signpost', col, '#000', 'center'); break; }

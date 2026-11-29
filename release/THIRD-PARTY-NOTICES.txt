@@ -23,7 +23,16 @@ function-rate-limit 1.1.0 - MIT
 opencc-js 1.4.2 - MIT AND Apache-2.0 (Simplified to Traditional Chinese conversion; dictionary data from
   opencc-data under the Apache License 2.0, see THIRD_PARTY_LICENSES.md in the package)
 
+Transformers.js 4.3.2 (@huggingface/transformers) - Apache License 2.0. https://github.com/huggingface/transformers.js
+ONNX Runtime Web 1.31.0-dev (bundled inside Transformers.js, plus its WASM file) - MIT. Copyright (c) Microsoft Corporation.
+
+IBM Plex Mono, IBM Plex Sans and IBM Plex Sans Condensed fonts - SIL Open Font License 1.1.
+  Copyright 2017 IBM Corp. Licence text in resources\app.asar at app/src/fonts/OFL.txt.
+
 Downloaded only if you choose to (not included in the installer):
+  FinBERT model (Xenova/finbert on Hugging Face, an ONNX copy of ProsusAI/finbert) - fetched from
+    huggingface.co when you press Download model in SET. See the model page for its terms.
+  yfinance - not shipped; if you install it yourself with pip, it keeps its own Apache-2.0 licence.
   Longbridge OpenAPI SDK native module - fetched from npm on first use of the Longbridge order book.
   Ollama - installed from ollama.com if you choose it; models are downloaded by Ollama:
     Gemma 4 (Google) under the Gemma Terms of Use: https://ai.google.dev/gemma/terms

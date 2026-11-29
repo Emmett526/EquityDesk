@@ -24,7 +24,7 @@ theme = {
     "fontSize": 13,                  # 11 to 16
     "radius": 6,                     # 0 to 10
     # the nine tabs, in the order you want; tabs can be moved but never removed
-    "tabs": ["DESK", "MON", "GP", "FIN", "VAL", "QUANTS", "NEWS", "SET", "HELP"],
+    "tabs": ["DESK", "MON", "GP", "FIN", "VAL", "QUANTS", "NEWS", "MACRO", "SET"],
     # optional extra CSS (cosmetic properties only)
     "css": "#fkeys button.on { background: linear-gradient(90deg, %s, #ff4d6d); }" % accent,
 }

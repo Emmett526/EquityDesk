@@ -1,5 +1,5 @@
 ; Equity Desk Windows installer (NSIS 3). Per-user install, no admin rights needed.
-; Build: makensis -DVERSION=1.1.0-beta.5 -DFILEVER=1.1.0.5 -DLABEL="Beta 1.1.4" -DSRC=<path to EquityDesk-win32-x64 folder> -DOUT=<output exe> EquityDesk.nsi
+; Build: makensis -DVERSION=1.2.0-beta.1 -DFILEVER=1.2.0.1 -DLABEL="Beta 1.2.0" -DSRC=<path to EquityDesk-win32-x64 folder> -DOUT=<output exe> EquityDesk.nsi
 Unicode true
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
@@ -11,7 +11,7 @@ SetCompressor /SOLID lzma
   !define FILEVER "0.0.0.0"   ; numeric form Windows needs for file properties
 !endif
 !ifndef LABEL
-  !define LABEL "${VERSION}"   ; name shown to people, e.g. Beta 1.0.2
+  !define LABEL "${VERSION}"   ; name shown to people, e.g. Beta 1.2.0
 !endif
 Name "Equity Desk ${LABEL}"
 OutFile "${OUT}"
@@ -33,7 +33,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Emmett526. Research tool, n
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_RUN "$INSTDIR\EquityDesk.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start Equity Desk"
-!define MUI_FINISHPAGE_TEXT "To download Gemma 4 or gpt-oss, open SET (Ctrl+8) > AI assistant, choose Gemma 4 / gpt-oss and press Download next to a model."
+!define MUI_FINISHPAGE_TEXT "To download Gemma 4 or gpt-oss, open SET (Ctrl+9) > AI assistant, choose Gemma 4 / gpt-oss and press Download next to a model."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_LICENSEPAGE_TEXT_TOP "Personal, non-commercial use only. Research only: Equity Desk never places orders."
 !insertmacro MUI_PAGE_LICENSE "${SRC}\LICENSE-EquityDesk.txt"

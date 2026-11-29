@@ -24,11 +24,11 @@ let chartPrefs = { syncStudies: true }, lastStudies = null;
 const PAL = ['#ffd400', '#4aa8ff', '#ff5fd2', '#00e5ff', '#a0ff5f', '#ff8a3d', '#ffffff', '#c586ff'];
 
 // ---- navigation ----
-const VIEWS = ['desk', 'watch', 'gp', 'fin', 'lab', 'quant', 'news', 'ind', 'set', 'help'];
+const VIEWS = ['desk', 'watch', 'gp', 'fin', 'lab', 'quant', 'news', 'macro', 'ind', 'set', 'help'];
 function go(v, noHist) {
   if (v !== view && !noHist) viewHist.push(view); view = v; if (typeof api !== 'undefined') api.set('lastview', v);
-  $$('#fkeys button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'ind' ? 'set' : v))); $$('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));
-  if (v === 'desk' && $('#deskFrame').style.display !== 'block') loadDeskHome(); if (v === 'watch') drawWatch(lastQuotes); if (v === 'gp') ensureWorkspace(); if (v === 'ind') loadInd(); if (v === 'set') showSettings(); if (v === 'help') drawKeys(); if (v === 'news') newsScreen().load(); if (v === 'fin' && typeof FinScreen !== 'undefined') FinScreen.show(); if (v === 'lab' && typeof ValScreen !== 'undefined') ValScreen.show();
+  $$('#fkeys button[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'ind' || v === 'help' ? 'set' : v))); $$('.view').forEach(x => x.classList.toggle('on', x.id === 'v-' + v));
+  if (v === 'desk' && $('#deskFrame').style.display !== 'block') loadDeskHome(); if (v === 'watch') drawWatch(lastQuotes); if (v === 'gp') ensureWorkspace(); if (v === 'ind') loadInd(); if (v === 'set') showSettings(); if (v === 'help') drawKeys(); if (v === 'macro' && typeof MacroScreen !== 'undefined') MacroScreen.show(); if (v === 'news') newsScreen().load(); if (v === 'fin' && typeof FinScreen !== 'undefined') FinScreen.show(); if (v === 'lab' && typeof ValScreen !== 'undefined') ValScreen.show();
 }
 $$('#fkeys button[data-v]').forEach(b => b.onclick = () => go(b.dataset.v));
 $$('.setTabs button[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
@@ -40,7 +40,7 @@ function optChain(sym, spot, force) { return api.options(sym, 60, spot, !!force)
 function followScreens(sym) { if (typeof FinScreen !== 'undefined') FinScreen.follow(sym); if (typeof ValScreen !== 'undefined') ValScreen.follow(sym); }
 
 // ---- command line ----
-const CMD_VIEWS = { NEWS: 'news', N: 'news', TOP: 'news', CN: 'news', DESK: 'desk', MON: 'watch', MONITOR: 'watch', WATCH: 'watch', IND: 'ind', INDICATORS: 'ind', CUSTOM: 'ind', QUANT: 'quant', QUANTS: 'quant', QNT: 'quant', CUST: 'ind', CUSTOMIZE: 'ind', CUSTOMIZATION: 'ind', SET: 'set', SETTINGS: 'set', FIN: 'fin', FA: 'fin', FINANCIALS: 'fin', HELP: 'help', LAB: 'lab', VAL: 'lab', VALUATION: 'lab', DCF: 'lab', LAUNCHPAD: 'gp', BLP: 'gp' };
+const CMD_VIEWS = { NEWS: 'news', N: 'news', TOP: 'news', CN: 'news', DESK: 'desk', MON: 'watch', MONITOR: 'watch', WATCH: 'watch', IND: 'ind', INDICATORS: 'ind', CUSTOM: 'ind', QUANT: 'quant', QUANTS: 'quant', QNT: 'quant', CUST: 'ind', CUSTOMIZE: 'ind', CUSTOMIZATION: 'ind', SET: 'set', SETTINGS: 'set', FIN: 'fin', FA: 'fin', FINANCIALS: 'fin', HELP: 'help', KEYS: 'help', MACRO: 'macro', FRED: 'macro', ECO: 'macro', ECON: 'macro', ECST: 'macro', LAB: 'lab', VAL: 'lab', VALUATION: 'lab', DCF: 'lab', LAUNCHPAD: 'gp', BLP: 'gp' };
 const SECTORS = ['EQUITY', 'INDEX', 'CRNCY', 'CURNCY', 'CMDTY', 'COMDTY', 'GOVT', 'CORP', 'MTGE', 'M-MKT', 'MUNI', 'PFD', 'US', 'UN', 'UW', 'UQ'];
 const MAP = {
   INDEX: { SPX: '^GSPC', INDU: '^DJI', CCMP: '^IXIC', NDX: '^NDX', RTY: '^RUT', VIX: '^VIX', SX5E: '^STOXX50E', UKX: '^FTSE', NKY: '^N225', HSI: '^HSI', DAX: '^GDAXI',
@@ -222,6 +222,26 @@ async function setupAi(id, download) {
 }
 $('#sProfEdit').onclick = () => showSetup(false);
 $('#sKeysFolder').onclick = () => api.keysFolder();
+// diagnostics
+$('#sDiagCopy').onclick = async () => { const r = await api.diag(); $('#sDiagMsg').textContent = r && r.ok ? 'Copied ' + r.lines + ' lines. Paste them into your bug report.' : 'Could not copy'; };
+$('#sLogFolder').onclick = () => api.logFolder();
+// update check
+let updAuto = true; try { updAuto = localStorage.getItem('updAuto') !== '0'; } catch (e) {}
+$('#sUpdAuto').checked = updAuto;
+$('#sUpdAuto').onchange = ev => { try { localStorage.setItem('updAuto', ev.target.checked ? '1' : '0'); } catch (e) {} };
+async function checkUpdate(manual) {
+  if (manual) $('#sUpd').textContent = 'Checking…';
+  const r = await api.updateCheck(); if (!r) return;
+  if (r.error) { if (manual) $('#sUpd').textContent = 'Could not check: ' + r.error; return; }
+  $('#sUpd').textContent = r.newer ? 'New version: ' + r.latest : 'You have the newest version.';
+  if (!r.newer) return; let hid = ''; try { hid = localStorage.getItem('updHide') || ''; } catch (e) {}
+  if (!manual && hid === r.latest) return;
+  $('#updTxt').textContent = 'Equity Desk ' + r.latest + ' is available.'; $('#updBar').hidden = false;
+  $('#updGet').onclick = () => api.openUrl(r.url);
+  $('#updX').onclick = () => { $('#updBar').hidden = true; try { localStorage.setItem('updHide', r.latest); } catch (e) {} };
+}
+$('#sUpdCheck').onclick = () => checkUpdate(true);
+if (updAuto) setTimeout(() => checkUpdate(false), 8000);
 $('#sKeysClear').onclick = async () => { if (!confirm('Remove every saved API key and broker sign-in from this PC? You can paste them again later.')) return; S = await api.clearKeys(); showSettings(); smsg('All keys removed', 'ok'); };
 $('#sDeskReset').onclick = async () => { if (!confirm('Reset DESK (tab 1) to the market overview? This forgets the loaded picks.json (the file itself is not deleted).')) return;
   await api.clearPicks(); picks = []; $('#deskFrame').src = 'about:blank'; deskMode(false); $('#deskToggle').hidden = true; $('#deskInfo').textContent = ''; allPanels('chart').forEach(c => c.drawLevels());
@@ -257,11 +277,11 @@ function fmpBox() {
   const zh = window.I18N && I18N.lang === 'zh-HK';
   const t = zh ? {
     h: 'FMP 金鑰（可選）', p: 'FMP（Financial Modeling Prep）金鑰可在 <b>FIN &gt; 業務分部</b> 顯示按業務及地區劃分的收入。報價、圖表、MON 和 DESK 一律使用免費的 Yahoo Finance，無需金鑰。',
-    s: ['前往 financialmodelingprep.com，註冊免費的 Basic 計劃。', '登入後打開 Dashboard，複製你的 API 金鑰。', '在 Equity Desk 打開 <b>SET</b>（Ctrl+8）&gt; <b>數據來源</b>，把金鑰貼到 <b>FMP API 金鑰</b>。', '按 SET 底部的 <b>儲存</b>。金鑰會加密，只儲存在你的電腦上。', '按金鑰旁的 <b>測試</b>，顯示「FMP OK: Apple Inc.」即代表成功（測試用 1 次調用）。', '在 FIN 打開一隻美股，例如輸入 <code>NVDA FA</code>，再選 <b>業務分部</b> 分頁。'],
+    s: ['前往 financialmodelingprep.com，註冊免費的 Basic 計劃。', '登入後打開 Dashboard，複製你的 API 金鑰。', '在 Equity Desk 打開 <b>SET</b>（Ctrl+9）&gt; <b>數據來源</b>，把金鑰貼到 <b>FMP API 金鑰</b>。', '按 SET 底部的 <b>儲存</b>。金鑰會加密，只儲存在你的電腦上。', '按金鑰旁的 <b>測試</b>，顯示「FMP OK: Apple Inc.」即代表成功（測試用 1 次調用）。', '在 FIN 打開一隻美股，例如輸入 <code>NVDA FA</code>，再選 <b>業務分部</b> 分頁。'],
     l: '免費計劃每日 250 次調用（香港時間早上 8 時重置）。每間新公司用 2 次，結果保存 7 日；程式在每日 240 次停止以留餘量。免費計劃只涵蓋美股，0700.HK 等非美股不會用到調用。',
     site: '打開 FMP 網站', set: '打開 SET', hide: '隱藏' } : {
     h: 'FMP key (optional)', p: 'An FMP (Financial Modeling Prep) key adds revenue by business and by region to <b>FIN &gt; Segments</b>. Quotes, charts, MON and DESK always use Yahoo Finance, which is free and needs no key.',
-    s: ['Go to financialmodelingprep.com and sign up for the free Basic plan.', 'Sign in, open your Dashboard and copy your API key.', 'In Equity Desk open <b>SET</b> (Ctrl+8) &gt; <b>Data providers</b> and paste the key into <b>FMP API key</b>.', 'Press <b>Save</b> at the bottom of SET. The key is encrypted and stored only on your PC.', 'Press <b>Test</b> next to the key. "FMP OK: Apple Inc." means it works (the test uses 1 call).', 'Open a US stock in FIN, for example type <code>NVDA FA</code>, then choose the <b>Segments</b> tab.'],
+    s: ['Go to financialmodelingprep.com and sign up for the free Basic plan.', 'Sign in, open your Dashboard and copy your API key.', 'In Equity Desk open <b>SET</b> (Ctrl+9) &gt; <b>Data providers</b> and paste the key into <b>FMP API key</b>.', 'Press <b>Save</b> at the bottom of SET. The key is encrypted and stored only on your PC.', 'Press <b>Test</b> next to the key. "FMP OK: Apple Inc." means it works (the test uses 1 call).', 'Open a US stock in FIN, for example type <code>NVDA FA</code>, then choose the <b>Segments</b> tab.'],
     l: 'Free plan: 250 calls a day, reset at midnight UTC (8:00 am Hong Kong time). Each new company costs 2 calls and is saved for 7 days; the app stops at 240 a day to keep a margin. The free plan covers US stocks only, so non-US tickers such as 0700.HK never use a call.',
     site: 'Open the FMP website', set: 'Open SET', hide: 'Hide' };
   return `<div class="dcard wide fmpBox" data-noi18n><h3>${t.h}</h3><div class="small">${t.p}</div><ol class="small">${t.s.map(x => `<li>${x}</li>`).join('')}</ol><div class="mut small">${t.l}</div>` +
@@ -360,8 +380,8 @@ const studyLabel = (s, m) => { m = m || studyMeta(s.t); if (!m) return s.t.repla
 
 // ---- chart panel ----
 // ---- theme (dark / light) ----
-const THEMES = { dark: { bg: '#000000', text: '#ff9e1b', grid: '#161616', border: '#333333', sep: '#ff9e1b', volUp: '#0d4a2c', volDn: '#5a1a18' },
-  light: { bg: '#ffffff', text: '#3a4252', grid: '#eef0f3', border: '#c3c9d2', sep: '#b85c00', volUp: '#b5e3c8', volDn: '#f3c3c0' } };
+const THEMES = { dark: { bg: '#000000', text: '#ff9e1b', grid: '#141414', border: '#262626', sep: '#ff9e1b', volUp: '#0e4a2a', volDn: '#5a1a1c' },
+  light: { bg: '#ffffff', text: '#393939', grid: '#f0f0f0', border: '#c6c6c6', sep: '#b85c00', volUp: '#b5e3c8', volDn: '#f3c3c0' } };
 let themePref = 'dark';
 const sysDark = matchMedia('(prefers-color-scheme: dark)');
 const themeName = () => themePref === 'system' ? (sysDark.matches ? 'dark' : 'light') : themePref === 'light' ? 'light' : 'dark';
@@ -378,7 +398,7 @@ sysDark.addEventListener('change', () => { if (themePref === 'system') applyThem
 
 // ---- custom UI themes ----
 let SKIN = { vars: {} };
-const CORE_TABS = ['desk', 'watch', 'gp', 'fin', 'lab', 'quant', 'news', 'set', 'help'];
+const CORE_TABS = ['desk', 'watch', 'gp', 'fin', 'lab', 'quant', 'news', 'macro', 'set'];
 const tabOrder = () => SKIN.tabs ? [...SKIN.tabs.filter(t => CORE_TABS.includes(t)), ...CORE_TABS.filter(t => !SKIN.tabs.includes(t))] : CORE_TABS;
 const CU_COLORS = [['bg', 'Background'], ['panel2', 'Panels'], ['panel3', 'Inputs'], ['ink', 'Text'], ['mut', 'Muted text'], ['amb', 'Accent'], ['amb2', 'Accent 2'], ['yel', 'Highlight'],
   ['up', 'Up'], ['dn', 'Down'], ['blu', 'Links'], ['line', 'Borders'], ['hdr', 'Header bars'], ['hdrInk', 'Header text']];
@@ -466,7 +486,7 @@ class ChartPanel {
     this.q('.legend').ondblclick = ev => { const r = ev.target.closest('[data-row]'), s = r && p.studies.find(x => x.u === r.dataset.row); if (s) StudyDlg.open(this, s); };
     const LC = LightweightCharts;
     const c = this.chart = LC.createChart(this.box, { crosshair: { mode: 0 }, autoSize: true }); c.applyOptions(chartTheme());
-    c.applyOptions({ layout: { fontFamily: 'Consolas, monospace' }, timeScale: { timeVisible: true } });
+    c.applyOptions({ layout: { fontFamily: "'IBM Plex Mono', Consolas, monospace", fontSize: 11 }, timeScale: { timeVisible: true } });
     this.cs = c.addSeries(LC.CandlestickSeries, { upColor: '#00d26a', downColor: '#ff433d', wickUpColor: '#00d26a', wickDownColor: '#ff433d', borderVisible: false });
     this.vs = c.addSeries(LC.HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', color: '#2a2a2a', lastValueVisible: false, priceLineVisible: false });
     this.cs.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.2 } }); c.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
@@ -907,15 +927,27 @@ class NewsPanel {
   title() { const s = this.sym(); return 'NEWS' + (s ? ' ' + s : ' · TOP'); }
   drawSrc() { this.q('.nSrc').innerHTML = NEWS_SOURCES.map(s => `<label class="chk"><input type="checkbox" data-src="${esc(s.id)}" ${this.p.off.includes(s.id) ? '' : 'checked'}> ${esc(s.name)}</label>`).join(''); }
   async load(force) {
-    const sym = this.sym(), tok = ++this.tok; if (sym !== this.lastSym) { this.items = []; this.seen = new Set(); this.first = true; this.draw(); } this.lastSym = sym;
+    const sym = this.sym(), tok = ++this.tok; if (sym !== this.lastSym) { this.items = []; this.seen = new Set(); this.first = true; this.sent = null; this.mood = null; this.draw(); } this.lastSym = sym;
     this.q('.nInfo').textContent = 'Loading…';
     this.busy = true; const r = await api.news({ sym, off: this.p.off }); this.busy = false; if (tok !== this.tok) return;
     if (!r || r.error) { this.q('.nInfo').textContent = (r && r.error) || 'News failed'; return; }
     if (r.sources) { const ch = NEWS_SOURCES.map(s => s.id).join() !== r.sources.map(s => s.id).join(); NEWS_SOURCES = r.sources; if (ch && this.q('.nSrc').style.display === 'flex') this.drawSrc(); }   // sources by language
     const fresh = this.first ? new Set() : new Set(r.items.filter(i => !this.items.some(o => o.url === i.url)).map(i => i.url));
     this.first = false; this.items = r.items; this.fresh = fresh; newsCache[sym] = r.items;
-    this.q('.nInfo').textContent = `● LIVE · ${r.items.length} headlines · updated ${fmtLocal(Date.now())}` + (fresh.size ? ` · ${fresh.size} new` : '') + (r.errors.length ? ` · ${r.errors.length} source(s) failed` : '');
-    this.q('.nInfo').title = r.errors.join('\n'); this.draw(); relayoutTitles();
+    this.baseInfo = `● LIVE · ${r.items.length} headlines · updated ${fmtLocal(Date.now())}` + (fresh.size ? ` · ${fresh.size} new` : '') + (r.errors.length ? ` · ${r.errors.length} source(s) failed` : '');
+    this.errs = r.errors; this.showInfo(); this.draw(); relayoutTitles(); this.score(tok);
+  }
+  // FinBERT mood (English headlines only, after the list is shown)
+  async score(tok) {
+    const en = this.items.filter(i => i.lang !== 'zh'); if (!en.length) { this.mood = null; return this.showInfo(); }
+    const r = await api.sent.score(en.map(i => i.title)); if (tok !== this.tok) return;
+    if (!r || r.error) { this.mood = null; this.sentErr = r && r.error && !['off', 'nomodel'].includes(r.error) ? r.error : ''; return this.showInfo(); }
+    this.sentErr = ''; this.sent = new Map(en.map((it, k) => [it.url, r.results[k]])); this.mood = r.mood; this.showInfo(); this.draw();
+  }
+  showInfo() {
+    const m = this.mood, el = this.q('.nInfo');
+    el.textContent = (this.baseInfo || '') + (m ? ` · Mood ${m.avg >= 0 ? '+' : '−'}${Math.abs(m.avg).toFixed(2)} (${m.pos}▲ ${m.neg}▼ ${m.neu}●)` : '');
+    el.title = [...(this.errs || []), m ? `FinBERT mood over ${m.n} English headlines: +1 = all positive, −1 = all negative. A rough guide, not a signal.` : '', this.sentErr ? 'FinBERT: ' + this.sentErr : ''].filter(Boolean).join('\n');
   }
   draw() {
     const q = this.q('.nQ').value.trim().toLowerCase(), day = new Date().toDateString();
@@ -923,8 +955,13 @@ class NewsPanel {
     const rows = this.items.map((it, i) => ({ it, i })).filter(({ it }) => !q || (it.title + ' ' + it.src + ' ' + it.via).toLowerCase().includes(q));
     const zhFirst = rows.some(x => x.it.lang === 'zh'), cut = zhFirst ? rows.findIndex(x => x.it.lang !== 'zh') : -1;   // Chinese first, then English
     this.q('.nList').innerHTML = rows.length ? rows.map(({ it, i }, k) => (k === cut ? '<div class="nDiv mut small">English sources</div>' : '') + `<div class="nRow${this.fresh && this.fresh.has(it.url) && !this.seen.has(it.url) ? ' new' : ''}" data-u="1" data-i="${i}" title="${esc(it.summary || it.title)}">` +
-      `<span class="nT">${esc(when(it.time))}</span><span class="nS s-${esc(it.srcId)}">${esc(it.src)}</span><span class="nH">${esc(it.title)}${it.via ? ` <i>· ${esc(it.via)}</i>` : ''}</span><button class="x" data-ai="1" title="Ask the AI assistant about this headline">AI</button></div>`).join('')
+      `<span class="nT">${esc(when(it.time))}</span><span class="nS s-${esc(it.srcId)}">${esc(it.src)}</span>${this.moodCell(it)}<span class="nH">${esc(it.title)}${it.via ? ` <i>· ${esc(it.via)}</i>` : ''}</span><button class="x" data-ai="1" title="Ask the AI assistant about this headline">AI</button></div>`).join('')
       : `<div class="mut small pad">${this.items.length ? 'No headline matches the filter.' : 'No headlines yet.'}</div>`;
+  }
+  moodCell(it) {
+    if (!this.sent) return ''; const r = this.sent.get(it.url); if (!r) return '<span class="nM"></span>';
+    const pc = x => Math.round(x * 100) + '%';
+    return `<span class="nM m-${r.l}" title="FinBERT: positive ${pc(r.p[0])} · negative ${pc(r.p[1])} · neutral ${pc(r.p[2])}">${r.l === 'pos' ? '▲' : r.l === 'neg' ? '▼' : '●'}</span>`;
   }
   refresh() {}
   follow(sym) { if (this.p.mode === 'follow' && sym !== this.lastSym) this.load(true); }
@@ -962,7 +999,7 @@ class OptPanel {
     const ch = activeChart(), spot = ch && ch.p.sym === sym && ch.bars.length ? ch.bars[ch.bars.length - 1].close : (wlQuotes[sym] || {}).price;
     const o = await optChain(sym, spot || 0, force); if (tok !== this.tok) return;
     if (!o || o.error) { this.o = null; this.q('.oInfo').textContent = ''; this.q('.oSum').innerHTML = `<div class="dn small pad">${esc((o && o.error) || 'No options data')}</div>`; this.q('.oGrid').innerHTML = ''; return; }
-    this.o = o; this.spot = spot || o.spot; this.q('.oInfo').textContent = (o.mock ? 'Mock data' : 'Yahoo') + ' · ' + fmtLocal(o.at * 1000); this.expOpts(); this.draw();
+    this.o = o; this.spot = spot || o.spot; this.q('.oInfo').textContent = (o.mock ? 'Mock data' : o.src || 'Yahoo') + ' · ' + fmtLocal(o.at * 1000); this.expOpts(); this.draw();
   }
   draw() {
     const sum = this.q('.oSum'), grid = this.q('.oGrid'); if (!this.o) { sum.innerHTML = grid.innerHTML = ''; return; }
@@ -972,7 +1009,10 @@ class OptPanel {
     const box = (l, v, c, sub) => `<div class="oBox"><small>${l}</small><b class="${c || ''}">${v}</b>${sub ? `<i class="mut">${sub}</i>` : ''}</div>`;
     sum.innerHTML = box('Price', f2(S)) + box('Net GEX', money(r.net), cls(r.net), r.net >= 0 ? 'Calmer moves' : 'Bigger moves') + box('Call wall', k(r.cw), 'up') + box('Put wall', k(r.pw), 'dn') +
       box('Zero gamma', k(r.zg), 'yel') + box('Max pain', k(r.mp), 'pur') + box('Expected move', r.mv ? '±' + f2(r.mv) : '—', 'blu', r.mv ? (r.mv / S * 100).toFixed(1) + '% · ' + new Date((r.mvExp + 43200) * 1000).toISOString().slice(5, 10) : '') +
-      box('P/C open interest', r.pcOI == null ? '—' : r.pcOI.toFixed(2), r.pcOI > 1 ? 'dn' : 'up') + box('P/C volume', r.pcV == null ? '—' : r.pcV.toFixed(2), r.pcV > 1 ? 'dn' : 'up') + box('ATM IV', r.atm ? (r.atm * 100).toFixed(1) + '%' : '—');
+      box('P/C open interest', r.pcOI == null ? '—' : r.pcOI.toFixed(2), r.pcOI > 1 ? 'dn' : 'up') + box('P/C volume', r.pcV == null ? '—' : r.pcV.toFixed(2), r.pcV > 1 ? 'dn' : 'up') + box('ATM IV', r.atm ? (r.atm * 100).toFixed(1) + '%' : '—', '', r.ivFill ? (r.ivHv ? 'From 1-year HV' : 'Filled') : '');
+    // IV note when Yahoo had none
+    const pct = r.ivTot ? Math.round(r.ivFill / r.ivTot * 100) : 0;
+    if (pct >= 5) sum.innerHTML += `<div class="oWarn yel small">${pct}% of contracts had no implied volatility from Yahoo (usually because the US market is closed). ${r.ivHv ? 'Filled from 1-year historical volatility, so GEX levels are rough.' : 'Filled from the nearest strikes, so GEX levels are approximate.'}</div>`;
     // strikes near the price
     let rows = r.rows.filter(x => Math.abs(x.k / S - 1) <= 0.12 && (x.coi || x.poi)); if (rows.length > 50) { rows.sort((a, b) => Math.abs(a.k - S) - Math.abs(b.k - S)); rows = rows.slice(0, 50).sort((a, b) => a.k - b.k); }
     rows = rows.reverse(); const gmax = Math.max(1, ...rows.map(x => Math.abs(x.g))), omax = Math.max(1, ...rows.map(x => Math.max(x.coi, x.poi)));
@@ -1227,7 +1267,7 @@ const IndDlg = (() => {
       if (x.u) return `<div class="it" data-u="${esc(x.u)}"><span class="nm">${esc(x.name)}</span><span class="mut">${esc(x.cat)}</span><button class="x" data-a="cfg" title="Settings">⚙</button><button class="x" data-a="rm" title="Remove">✕</button></div>`;
       const n = on.filter(s => s.t === x.t).length;
       return `<div class="it" data-t="${esc(x.t)}" title="Click to add (click again for another copy)"><span class="nm">${esc(x.name)}</span>${x.short && x.short !== x.name ? `<span class="mut">${esc(x.short)}</span>` : ''}<span class="sp"></span>${n ? `<span class="cnt">${n} on chart</span>` : ''}<span class="mut">${esc(x.cat)}</span></div>`;
-    }).join('') : `<div class="mut small pad">${cat === 'Custom' ? 'No custom indicators yet. Import a .py or .c file in SET &gt; Custom (Ctrl+Shift+8).' : cat === 'On this chart' ? 'Nothing on this chart yet.' : 'No match.'}</div>`;
+    }).join('') : `<div class="mut small pad">${cat === 'Custom' ? 'No custom indicators yet. Import a .py or .c file in SET &gt; Custom (Ctrl+Shift+9).' : cat === 'On this chart' ? 'Nothing on this chart yet.' : 'No match.'}</div>`;
     $('#idTarget').textContent = chart ? chart.p.sym + ' · ' + on.length + ' on chart' : 'no chart';
   }
   function add(t) { if (!chart) return; const s = chart.addStudy(t); if (s) status('Added ' + studyLabel(s) + ' to ' + chart.p.sym); draw(); }
@@ -1303,7 +1343,7 @@ $('#it').onclick = async e => { const id = indRow(e), a = e.target.dataset.a; if
 // ---- settings ----
 async function showSettings() {
   $('#sProfile').innerHTML = PROF.done ? `${esc(PROF.name || 'No name set')}${PROF.loc ? ' · ' + esc(PROF.loc) : ''} · ${esc(localTz.replace(/_/g, ' '))} · primary market ${esc(PROF.market && EXCH[PROF.market] ? EXCH[PROF.market][0] : 'US')} · primary currency ${esc(myCcy())}` : 'Not set yet.';
-  S = await api.settings(); $('#sRef').value = S.refreshSec; $('#sPy').value = S.pythonPath || ''; $('#sCc').value = S.cCompiler || '';
+  S = await api.settings(); $('#sVer').textContent = 'Equity Desk ' + S.version; $('#sRef').value = S.refreshSec; $('#sPy').value = S.pythonPath || ''; $('#sCc').value = S.cCompiler || '';
   const nKeys = Object.values(S.has).filter(Boolean).length;
   $('#sSec').innerHTML = (S.encrypted ? '<span class="up">● Encryption is on.</span> Every API key and broker token (data, AI, order book) is stored only on this PC, in settings.json in your EquityDesk folder, encrypted with your Windows account (DPAPI), so another user or another PC cannot read it. '
       : '<span class="dn">● Windows secure storage is not available,</span> so keys you enter are kept in memory only, never written to disk, and forgotten when the app closes. ')
@@ -1321,8 +1361,22 @@ async function showSettings() {
   $('#sFuH').value = S.futuHost; $('#sFuP').value = S.futuPort; $('#sTgId').value = S.tigerId || ''; $('#sTgLic').value = S.tigerLicense || ''; $('#sSchCb').value = S.schwabCallback; $('#sTv').value = S.tvFeed || 'off'; $('#sOb').value = S.obFeed || 'off';
   const cl = S.clocks || clockDef(); $('#sClocks').innerHTML = Object.entries(EXCH).map(([k, x]) => `<label class="chk" title="${esc(x[0])}"><input type="checkbox" data-clk="${k}" ${cl.includes(k) ? 'checked' : ''}> ${k}</label>`).join('');
   $('#sSync').checked = chartPrefs.syncStudies !== false;
+  $('#sSrcQ').value = S.srcQuotes || 'auto'; $('#sSrcB').value = S.srcBars || 'auto'; $('#sSrcO').value = S.srcOptions || 'auto'; $('#sSent').checked = S.sentiment !== 'off'; sentUi();
   aiFields(); depthFields();
 }
+// FinBERT model status in SET
+let sentSt = null;
+async function sentUi(st) {
+  sentSt = st || await api.sent.status(); const s = sentSt, mb = b => (b / 1048576).toFixed(0) + ' MB';
+  $('#sentStat').textContent = s.downloading ? `Downloading ${mb(s.got)} of ${mb(s.total)}…` : s.installed ? (s.running ? 'Model installed and running' : 'Model installed (starts when NEWS needs it)') : s.mock ? 'Model not downloaded (mock mode uses simple word scores)' : 'Model not downloaded';
+  $('#sentGet').hidden = s.installed || s.downloading; $('#sentStop').hidden = !s.downloading; $('#sentDel').hidden = !s.installed;
+}
+api.sent.onProgress(p => { if (view === 'set') sentUi(p); });
+$('#sentGet').onclick = async () => { $('#sentGet').hidden = true; const r = await api.sent.download(); if (r && r.error) smsg('FinBERT download failed: ' + r.error, 'err'); else if (r && r.installed) { smsg('FinBERT is ready. NEWS will show a mood for English headlines.', 'ok'); allPanels('news').forEach(n => n.load(true)); if (newsScr) newsScr.load(true); } sentUi(); };
+$('#sentStop').onclick = () => api.sent.cancel();
+$('#sentDel').onclick = async () => { if (!confirm('Remove the FinBERT model (111 MB) from this PC?')) return; await api.sent.remove(); sentUi(); };
+$('#sSent').onchange = () => saveSettings();
+$('#sFredGet').onclick = () => api.openUrl('https://fredaccount.stlouisfed.org/apikeys');
 const OAI_IDS = () => S.providers.map(x => x[0]).filter(k => k !== 'claude' && k !== 'ollama');
 function aiFields() {   // AI provider fields
   const pv = $('#sAi').value, oai = OAI_IDS().includes(pv);
@@ -1341,7 +1395,7 @@ async function saveSettings(extra) {
   const pv = $('#sAi').value, oai = OAI_IDS().includes(pv);
   const p = { refreshSec: +$('#sRef').value, pythonPath: $('#sPy').value, cCompiler: $('#sCc').value, aiProvider: pv, claudeModel: $('#sCm').value,
     ollamaUrl: $('#sOu').value, ollamaModel: $('#sOm').value, ibkrDepth: $('#sIb').checked, depthSource: $('#sDepth').value, ibVenue: $('#sIbV').value, ibHost: $('#sIbH').value, ibPort: $('#sIbP').value, ibClientId: $('#sIbC').value,
-    futuHost: $('#sFuH').value, futuPort: $('#sFuP').value, tigerId: $('#sTgId').value, tigerLicense: $('#sTgLic').value, schwabCallback: $('#sSchCb').value, tvFeed: $('#sTv').value, obFeed: $('#sOb').value, clocks: [...document.querySelectorAll('#sClocks input:checked')].map(x => x.dataset.clk), secrets: {} };
+    futuHost: $('#sFuH').value, futuPort: $('#sFuP').value, tigerId: $('#sTgId').value, tigerLicense: $('#sTgLic').value, schwabCallback: $('#sSchCb').value, tvFeed: $('#sTv').value, obFeed: $('#sOb').value, srcQuotes: $('#sSrcQ').value, srcBars: $('#sSrcB').value, srcOptions: $('#sSrcO').value, sentiment: $('#sSent').checked ? 'on' : 'off', clocks: [...document.querySelectorAll('#sClocks input:checked')].map(x => x.dataset.clk), secrets: {} };
   if (oai) { p.aiModels = { [pv]: $('#sOModel').value }; if (!$('#sOUrl').hidden) p.aiUrls = { [pv]: $('#sOUrl').value }; if ($('#sOKey').value) p.secrets['ai_' + pv] = $('#sOKey').value; }
   if ($('#sKey').value) p.secrets.fmpKey = $('#sKey').value; if ($('#sAKey').value) p.secrets.anthropicKey = $('#sAKey').value; document.querySelectorAll('[data-secret]').forEach(x => { if (x.value) p.secrets[x.dataset.secret] = x.value; });
   Object.assign(p.secrets, extra || {});
@@ -1358,7 +1412,7 @@ const testKey = async (field, k, label) => {   // save then test key
   if ($(field).value && !(await saveSettings())) return; smsg('Testing ' + label + '…'); const r = await api.testKey(k); smsg(r.msg, r.ok ? 'ok' : 'err'); };
 $('#sKeyTest').onclick = () => testKey('#sKey', 'fmpKey', 'FMP');
 // broker / feed keys
-const TEST_NAME = { futu: 'Futu OpenD', longbridge: 'Longbridge (the first test downloads its 70 MB module, once)', tiger: 'Tiger', schwab: 'Schwab', tvKey: 'Nasdaq TotalView (Databento)', obKey: 'NYSE OpenBook (Databento)' };
+const TEST_NAME = { fredKey: 'FRED', yf: 'yfinance (starting Python, can take a few seconds)', futu: 'Futu OpenD', longbridge: 'Longbridge (the first test downloads its 70 MB module, once)', tiger: 'Tiger', schwab: 'Schwab', tvKey: 'Nasdaq TotalView (Databento)', obKey: 'NYSE OpenBook (Databento)' };
 document.querySelectorAll('[data-test]').forEach(b => { b.onclick = async () => { if (!(await saveSettings())) return; const k = b.dataset.test; smsg('Testing ' + TEST_NAME[k] + '…'); const r = await api.testKey(k); smsg(r.msg, r.ok ? 'ok' : 'err'); }; });
 document.querySelectorAll('[data-clear]').forEach(b => { b.onclick = async () => { const ks = b.dataset.clear.split(','); if (!confirm('Remove the saved ' + ks.length + ' key(s) from this PC?')) return; if (await saveSettings(Object.fromEntries(ks.map(k => [k, ''])))) smsg('Removed'); }; });
 $('#sSchLogin').onclick = async () => { if (!(await saveSettings())) return; const r = await api.schwab.login(); smsg(r.ok ? 'Sign in on the Schwab page in your browser, then paste the address it ends on and press Connect.' : r.msg, r.ok ? 'ok' : 'err'); };
@@ -1493,7 +1547,7 @@ Keys.on({
     if (view === 'gp') { const ch = activeChart(); if (ch && ch.draw.cancel()) return; } return false; },
   menu: () => { const v = viewHist.pop(); if (v) go(v, true); },
   pageFwd: inGp(() => ws.next(1)), pageBack: inGp(() => ws.next(-1)), cmd: () => $('#cmd').focus(),
-  vNews: () => go('news'), vFin: () => go('fin'), theme: () => setTheme(themeName() === 'light' ? 'dark' : 'light'), vDesk: () => go('desk'), vMon: () => go('watch'), vGp: () => go('gp'), vInd: () => go('ind'), vSet: () => go('set'), vHelp: () => go('help'), vLab: () => go('lab'), vQuant: () => go('quant'),
+  vNews: () => go('news'), vFin: () => go('fin'), theme: () => setTheme(themeName() === 'light' ? 'dark' : 'light'), vDesk: () => go('desk'), vMon: () => go('watch'), vGp: () => go('gp'), vInd: () => go('ind'), vSet: () => go('set'), vHelp: () => go('help'), vMacro: () => go('macro'), vLab: () => go('lab'), vQuant: () => go('quant'),
   addChart: () => { go('gp'); addPanel('chart', { sym: activeChart() ? activeChart().p.sym : 'SPY' }, ws.active(), 'right'); },
   addBook: () => { go('gp'); addPanel('book', activeChart() ? { sym: activeChart().p.sym } : {}, ws.active(), 'right'); },
   addMon: () => { go('gp'); addPanel('monitor', {}, ws.active(), 'right'); }, addWl: () => { go('gp'); addPanel('watchlist', {}, ws.active(), 'left'); }, addAi: () => { go('gp'); addPanel('ai', {}, ws.active(), 'right'); },

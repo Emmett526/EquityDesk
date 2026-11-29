@@ -1,5 +1,5 @@
 'use strict';
-// keyboard map (Bloomberg-style defaults, changeable in HELP)
+// keyboard map (Bloomberg-style defaults, changeable in SET > Help)
 window.Keys = (() => {
   const A = [
     // [id, group, label, default]
@@ -9,7 +9,7 @@ window.Keys = (() => {
     ['cancel', 'Bloomberg', 'CANCEL (clear command, stop tool, deselect)', 'Escape'], ['menu', 'Bloomberg', 'MENU (back to previous screen)', 'Alt+ArrowLeft'],
     ['pageFwd', 'Bloomberg', 'PAGE FWD (next panel)', 'PageDown'], ['pageBack', 'Bloomberg', 'PAGE BACK (previous panel)', 'PageUp'], ['cmd', 'Bloomberg', 'Focus the command line', 'Ctrl+L'],
     ['vDesk', 'Screens', 'DESK research desk', 'Ctrl+1'], ['vMon', 'Screens', 'MON monitor', 'Ctrl+2'], ['vGp', 'Screens', 'GP launchpad', 'Ctrl+3'], ['vFin', 'Screens', 'FIN company financials', 'Ctrl+4'],
-    ['vLab', 'Screens', 'VAL valuation (DCF, ratings, fundamentals)', 'Ctrl+5'], ['vQuant', 'Screens', 'QUANTS quant models (coming soon)', 'Ctrl+6'], ['vNews', 'Screens', 'NEWS live headlines', 'Ctrl+7'], ['vInd', 'Screens', 'SET > Custom (indicators, UI)', 'Ctrl+Shift+8'], ['vSet', 'Screens', 'SET settings', 'Ctrl+8'], ['vHelp', 'Screens', 'HELP keys & commands', 'Ctrl+9'], ['theme', 'Screens', 'Switch dark / light mode', 'Ctrl+Alt+T'], ['helpSearch', 'Screens', 'Search HELP (on the HELP screen)', 'Ctrl+F'],
+    ['vLab', 'Screens', 'VAL valuation (DCF, ratings, fundamentals)', 'Ctrl+5'], ['vQuant', 'Screens', 'QUANTS quant models (coming soon)', 'Ctrl+6'], ['vNews', 'Screens', 'NEWS live headlines', 'Ctrl+7'], ['vMacro', 'Screens', 'MACRO rates, inflation, jobs (FRED)', 'Ctrl+8'], ['vSet', 'Screens', 'SET settings', 'Ctrl+9'], ['vInd', 'Screens', 'SET > Custom (indicators, UI)', 'Ctrl+Shift+9'], ['vHelp', 'Screens', 'SET > Help keys & commands', 'Ctrl+Shift+H'], ['theme', 'Screens', 'Switch dark / light mode', 'Ctrl+Alt+T'], ['helpSearch', 'Screens', 'Search HELP (on the HELP screen)', 'Ctrl+F'],
     ['addChart', 'Panels', 'New chart panel', 'Ctrl+Alt+C'], ['addBook', 'Panels', 'New order book panel', 'Ctrl+Alt+B'], ['addMon', 'Panels', 'New monitor panel', 'Ctrl+Alt+M'], ['addAi', 'Panels', 'New AI assistant panel', 'Ctrl+Alt+A'], ['addWl', 'Panels', 'New watchlist panel', 'Ctrl+Alt+W'],
     ['splitRight', 'Panels', 'Split active area vertically', 'Ctrl+Alt+ArrowRight'], ['splitDown', 'Panels', 'Split active area horizontally', 'Ctrl+Alt+ArrowDown'],
     ['joinArea', 'Panels', 'Join active area with its neighbour', 'Ctrl+Alt+J'], ['closePanel', 'Panels', 'Close active panel', 'Ctrl+W'], ['maxPanel', 'Panels', 'Maximise / restore active area', 'Ctrl+Space'],
@@ -25,6 +25,7 @@ window.Keys = (() => {
   function combo(e) {
     if (MOD.has(e.key)) return null;
     let k = e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.code && /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && /^Numpad\d$/.test(e.code || '')) k = e.code.slice(6);   // Ctrl+numpad number = tab, NumLock on or off
     if (k === ' ') k = 'Space'; if (k.length === 1) k = k.toUpperCase();
     return [e.ctrlKey || e.metaKey ? 'Ctrl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', k].filter(Boolean).join('+');
   }

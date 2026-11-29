@@ -131,9 +131,24 @@ const FinScreen = (() => {
   }
   function estimates() {
     const e = epsRev('eps'), r = epsRev('rev'), f = D.fd, rc = D.rec[0];
-    const tgt = f.tMean != null ? (() => { const lo = Math.min(f.tLow ?? f.tMean, D.price ?? f.tMean), hi = Math.max(f.tHigh ?? f.tMean, D.price ?? f.tMean), w = hi - lo || 1, x = v => ((v - lo) / w * 100).toFixed(1) + '%';
-      return `<div class="finTgt"><div class="bar"></div>${[['Low', f.tLow, 'var(--dn)'], ['Average', f.tMean, 'var(--amb)'], ['High', f.tHigh, 'var(--up)'], ['Price', D.price, 'var(--blu)']].filter(z => z[1] != null).map(([l, v, c]) => `<span style="left:${x(v)};border-color:${c}"><b style="color:${c}">${esc(l)}</b> ${num(v)}</span>`).join('')}</div>
-        <div class="small">Average target ${num(f.tMean)} ${esc(D.currency)} is ${sp(D.price ? (f.tMean / D.price - 1) * 100 : null)} from the current price, from ${f.analysts ?? '—'} analysts. Median ${num(f.tMed)}.</div>`; })() : '<div class="mut small">No price targets.</div>';
+    const tgt = f.tMean != null ? (() => {   // price target bar
+      const pts = [['Low', f.tLow, 'var(--dn)', 0], ['High', f.tHigh, 'var(--up)', 0], ['Price', D.price, 'var(--blu)', 1], ['Average', f.tMean, 'var(--amb)', 1]].filter(z => z[1] != null && Number.isFinite(z[1]));
+      const vs = pts.map(z => z[1]), lo = Math.min(...vs), hi = Math.max(...vs), w = hi - lo || 1;
+      const box = document.getElementById('finBody'), W = Math.max(240, (box && box.clientWidth ? box.clientWidth : 900) - 80);   // track width in px
+      const LH = 18, lanes = [[[], []], [[], []]], at = v => (hi > lo ? (v - lo) / w : 0.5) * W;
+      const ms = pts.map(([l, v, c, side]) => {   // place labels: no overlap with other labels or ticks
+        const px = at(v), lw = (l.length + num(v).length + 1) * 7, ticks = pts.filter(z => z[3] === side && z[0] !== l).map(z => at(z[1]));
+        const span = fl => fl ? [px - 5 - lw, px - 5] : [px + 5, px + 5 + lw], fits = fl => fl ? px - 5 - lw >= -36 : px + 5 + lw <= W + 36;
+        const free = (li, fl) => { const [x, y] = span(fl); return fits(fl) && lanes[side][li].every(([p, q]) => y + 8 < p || x > q + 8) && ticks.every(t => t < x - 3 || t > y + 3); };
+        const nat = !fits(false), opts = [[0, nat], [0, !nat], [1, nat], [1, !nat]], [li, flip] = opts.find(([i, f]) => free(i, f)) || [1, nat];
+        lanes[side][li].push(span(flip));
+        return { l, v, c, side, li, flip, p: px / W };
+      });
+      const nUp = lanes[0][1].length ? 2 : 1, nDn = lanes[1][1].length ? 2 : lanes[1][0].length ? 1 : 0, barY = nUp * LH + 6, H = barY + 9 + nDn * LH + 2;
+      const mk = m => { const top = m.side ? barY : barY - 6 - (m.li + 1) * LH, h = m.side ? 9 + (m.li + 1) * LH : 6 + (m.li + 1) * LH + 3;
+        return `<span class="ptM${m.side ? ' lo' : ''}${m.flip ? ' flip' : ''}" style="left:${(m.p * 100).toFixed(2)}%;top:${top}px;height:${h}px"><i style="background:${m.c}"></i><em><b style="color:${m.c}">${esc(m.l)}</b> ${num(m.v)}</em></span>`; };
+      return `<div class="finTgt" style="height:${H}px"><div class="bar" style="top:${barY}px"></div>${ms.map(mk).join('')}</div>
+        <div class="small finTgtNote">Average target ${num(f.tMean)} ${esc(D.currency)} is ${sp(D.price ? (f.tMean / D.price - 1) * 100 : null)} from the current price, from ${f.analysts ?? '—'} analysts. Median ${num(f.tMed)}.</div>`; })() : '<div class="mut small">No price targets.</div>';
     const tot = rc ? rc.sb + rc.b + rc.h + rc.s + rc.ss : 0;
     const rating = rc && tot ? `<div class="finRec">${[['Strong buy', rc.sb, '#00a854'], ['Buy', rc.b, '#4caf50'], ['Hold', rc.h, '#9e9e9e'], ['Sell', rc.s, '#ff7043'], ['Strong sell', rc.ss, '#d32f2f']].map(([l, v, c]) => `<div><span>${l}</span><i style="width:${v / tot * 100}%;background:${c}"></i><b>${v}</b></div>`).join('')}</div><div class="small">Consensus: <b>${esc(String(f.rec || '').replace('_', ' ').toUpperCase() || '—')}</b>${f.recMean ? ' (' + num(f.recMean) + ' on a 1 strong buy to 5 strong sell scale)' : ''}</div>` : '<div class="mut small">No analyst ratings.</div>';
     const tr = D.trend.length ? `<table class="finT"><thead><tr><th>Period</th><th>Ends</th><th>EPS avg</th><th>EPS low</th><th>EPS high</th><th>Analysts</th><th>Revenue avg</th><th>Revenue low</th><th>Revenue high</th><th>Growth</th></tr></thead><tbody>${D.trend.map(t => `<tr><td>${esc({ '0q': 'This quarter', '+1q': 'Next quarter', '0y': 'This fiscal year', '+1y': 'Next fiscal year' }[t.period] || t.period)}</td><td>${esc(t.end || '—')}</td><td>${num(t.eps)}</td><td>${num(t.epsLo)}</td><td>${num(t.epsHi)}</td><td>${t.epsN ?? '—'}</td><td>${big(t.rev)}</td><td>${big(t.revLo)}</td><td>${big(t.revHi)}</td><td>${t.growth != null ? sp(t.growth * 100) : '—'}</td></tr>`).join('')}</tbody></table>` : '';

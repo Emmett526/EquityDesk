@@ -1,11 +1,16 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, Menu } = require('electron');
-const path = require('path'), fs = require('fs');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, Menu, clipboard, protocol } = require('electron');
+const path = require('path'), fs = require('fs'), os = require('os');
 const provider = require('./provider');
 const ind = require('./indicators');
 const ai = require('./ai');
 const news = require('./news');
 const finData = require('./fin');
+const fred = require('./fred');
+const sent = require('./sentiment');
+const yfsrc = require('./yfsrc');
+// eqai:// serves the FinBERT page, its WASM and the downloaded model
+protocol.registerSchemesAsPrivileged([{ scheme: 'eqai', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 
 const dir = () => app.getPath('userData');
 const file = n => path.join(dir(), n);
@@ -18,12 +23,14 @@ const writeJson = (n, v) => { fs.mkdirSync(dir(), { recursive: true }); const t 
 
 const PLAIN = { pythonPath: '', cCompiler: '', aiProvider: 'ollama', claudeModel: 'claude-opus-5-5', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'gemma4',
   ibHost: '127.0.0.1', ibPort: 4002, ibClientId: 37, depthSource: 'ibkr', ibVenue: 'SMART', futuHost: '127.0.0.1', futuPort: 11111,
-  tigerId: '', tigerLicense: '', schwabCallback: 'https://127.0.0.1', tvFeed: 'off', obFeed: 'off' };
+  tigerId: '', tigerLicense: '', schwabCallback: 'https://127.0.0.1', tvFeed: 'off', obFeed: 'off',
+  srcQuotes: 'auto', srcBars: 'auto', srcOptions: 'auto', sentiment: 'on' };
+const SRC_KEYS = ['srcQuotes', 'srcBars', 'srcOptions'], SRC_MODES = ['auto', 'yahoo', 'yf'];
 const DEPTH_SOURCES = ['none', 'ibkr', 'futu', 'longbridge', 'tiger', 'schwab'];
 const AI_IDS = Object.keys(ai.OAI);
 // keys: encrypted with DPAPI, decrypted only here
 const BROKER_SECRETS = ['lbAppKey', 'lbAppSecret', 'lbToken', 'tigerKey', 'tigerToken', 'schwabKey', 'schwabSecret', 'schwabRefresh', 'tvKey', 'obKey'];
-const SECRETS = ['fmpKey', 'anthropicKey', ...BROKER_SECRETS, ...AI_IDS.map(k => 'ai_' + k)];
+const SECRETS = ['fmpKey', 'fredKey', 'anthropicKey', ...BROKER_SECRETS, ...AI_IDS.map(k => 'ai_' + k)];
 const LEGACY = { fmpKey: 'fmpKeyEnc', anthropicKey: 'anthropicKeyEnc' };
 const sessionSecrets = {};
 const canEncrypt = () => { try { return safeStorage.isEncryptionAvailable(); } catch (e) { return false; } };
@@ -53,6 +60,35 @@ function saveSecret(k, v) {   // Schwab refresh token
 }
 // hide keys in errors
 function scrub(e) { let m = String((e && e.message) || e).replace(/(apikey|api_key|key|token)=[^&\s"']+/gi, '$1=•••'); const s = settings(); SECRETS.forEach(k => { if (s[k] && s[k].length > 5) m = m.split(s[k]).join('•••'); }); return m; }
+// error log (logs/equitydesk.log, keys scrubbed, 1 MB then rotate)
+const logFile = () => path.join(dir(), 'logs', 'equitydesk.log');
+function log(level, msg) {
+  try { const f = logFile(); fs.mkdirSync(path.dirname(f), { recursive: true });
+    try { if (fs.statSync(f).size > 1e6) fs.renameSync(f, f + '.old'); } catch (e) {}
+    let m = String(msg).replace(/[\r\n]+/g, ' ').slice(0, 2000).split(os.homedir()).join('~'); try { m = scrub(m); } catch (e) {}   // no user name in paths
+    fs.appendFileSync(f, new Date().toISOString() + ' ' + level.toUpperCase() + ' ' + m + '\n'); } catch (e) {}
+}
+process.on('uncaughtException', e => log('error', 'main crash: ' + ((e && e.stack) || e)));
+process.on('unhandledRejection', e => log('error', 'main promise: ' + ((e && e.stack) || e)));
+// log every IPC error
+{ const handle = ipcMain.handle.bind(ipcMain);
+  ipcMain.handle = (ch, fn) => handle(ch, async (...a) => { try { const r = await fn(...a); if (r && typeof r === 'object' && typeof r.error === 'string') log('warn', ch + ': ' + r.error); return r; }
+    catch (e) { log('error', ch + ': ' + ((e && e.message) || e)); throw e; } }); }
+const tail = (f, n) => { try { return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).slice(-n); } catch (e) { return []; } };
+// diagnostics text (no keys, no names)
+function diag() {
+  const s = settings(), p = readJson('profile.json', {}) || {}, gb = b => (b / 1073741824).toFixed(1) + ' GB';
+  const lines = ['Equity Desk ' + app.getVersion(), 'Electron ' + process.versions.electron + ' · Chrome ' + process.versions.chrome,
+    'OS: ' + os.type() + ' ' + os.release() + ' ' + os.arch() + (process.env.WINEPREFIX || process.env.WINELOADER ? ' (Wine)' : ''),
+    'CPU: ' + ((os.cpus()[0] || {}).model || '?') + ' x' + os.cpus().length + ' · RAM ' + gb(os.totalmem()) + ' (free ' + gb(os.freemem()) + ')',
+    'Language: ' + (isZh() ? 'zh-HK' : 'en') + ' · market ' + (p.market || '?'),
+    'Mock data: ' + (process.env.EQUITY_MOCK ? 'yes' : 'no') + ' · key encryption: ' + (canEncrypt() ? 'yes' : 'no'),
+    'AI: ' + s.aiProvider + (s.aiProvider === 'ollama' ? ' (' + s.ollamaModel + ')' : ''),
+    'Sources: quotes ' + s.srcQuotes + ', charts ' + s.srcBars + ', options ' + s.srcOptions + ' · yfinance ' + (yfsrc.status().running ? 'running' : yfsrc.status().error ? 'unavailable' : 'not started') + ' · FinBERT ' + s.sentiment + (sent.status().installed ? ' (model installed)' : ' (no model)'),
+    'Order book: ' + s.depthSource + ' · keys saved: ' + (SECRETS.filter(k => s[k]).map(k => k.replace(/^ai_/, '')).join(', ') || 'none'),
+    '', 'Last log lines:', ...tail(logFile(), 200)];
+  return lines.join('\n');
+}
 let migrated = false;
 function settings() {   // with keys: never sent to the page
   if (!migrated) { migrated = true; try { migrate(); } catch (e) {} }
@@ -69,7 +105,7 @@ function settings() {   // with keys: never sent to the page
 function publicSettings() {
   const s = settings(), out = { refreshSec: s.refreshSec, ibkrDepth: s.ibkrDepth, encrypted: canEncrypt(), aiModels: s.aiModels, aiUrls: s.aiUrls, clocks: s.clocks,
     has: Object.fromEntries(SECRETS.map(k => [k, !!s[k]])), sessionOnly: Object.keys(sessionSecrets), providers: ai.PROVIDERS, oaiDefaults: Object.fromEntries(AI_IDS.map(k => [k, ai.OAI[k].model])) };
-  out.hasKey = out.has.fmpKey; out.hasAnthropicKey = out.has.anthropicKey; out.fmpUsage = finData.fmpUsage(dir());
+  out.version = app.getVersion(); out.hasKey = out.has.fmpKey; out.hasAnthropicKey = out.has.anthropicKey; out.fmpUsage = finData.fmpUsage(dir());
   for (const k in PLAIN) out[k] = s[k]; return out;
 }
 
@@ -89,6 +125,18 @@ ipcMain.handle('store:set', (_e, name, val) => { writeJson(String(name).replace(
 ipcMain.handle('news', async (_e, o) => { try { return await newsFor(o && typeof o === 'object' ? o : {}); } catch (e) { return { error: scrub(e) }; } });
 ipcMain.handle('open:url', (_e, u) => { u = String(u || ''); if (/^https?:\/\/[^\s"'<>]+$/i.test(u)) shell.openExternal(u); return true; });
 ipcMain.handle('fin', async (_e, sym) => { try { return await finData.fin(String(sym || '').slice(0, 30), settings(), { zh: isZh() }); } catch (e) { return { error: scrub(e).slice(0, 300) }; } });
+// macro panel (FRED)
+ipcMain.handle('macro', async (_e, force) => { try { const s = settings(); if (force) fred.clearCache(); return await fred.macro(s.fredKey, { mock: !!process.env.EQUITY_MOCK, dataDir: dir() }); } catch (e) { return { error: scrub(e).slice(0, 300) }; } });
+// news sentiment (FinBERT)
+const sentErr = e => ({ error: e && e.message === 'nomodel' ? 'nomodel' : scrub(e).slice(0, 300) });
+ipcMain.handle('sent:status', () => Object.assign(sent.status(), { on: settings().sentiment === 'on', mock: !!process.env.EQUITY_MOCK }));
+ipcMain.handle('sent:download', async () => { try { return await sent.download(); } catch (e) { return sentErr(e); } });
+ipcMain.handle('sent:cancel', () => sent.cancel());
+ipcMain.handle('sent:remove', () => { try { return sent.remove(); } catch (e) { return sentErr(e); } });
+ipcMain.handle('sent:score', async (_e, texts) => {
+  if (settings().sentiment !== 'on') return { error: 'off' };
+  try { const rs = process.env.EQUITY_MOCK && !sent.status().installed ? sent.mockScore(texts) : await sent.score(texts); return { results: rs, mood: sent.mood(rs) }; } catch (e) { return sentErr(e); }
+});
 ipcMain.handle('options', async (_e, sym, days, spot, force) => { try { return await provider.options(String(sym), +days || 60, +spot || 0, !!force); } catch (e) { return { error: scrub(e) }; } });
 ipcMain.handle('stats', async (_e, syms) => { try { return await provider.stats(Array.isArray(syms) ? syms.map(String) : [], { zh: isZh() }); } catch (e) { return { error: scrub(e) }; } });
 ipcMain.handle('fx', async (_e, pairs) => { try { return await provider.fx(Array.isArray(pairs) ? pairs : []); } catch (e) { return {}; } });
@@ -153,6 +201,8 @@ ipcMain.handle('settings:set', (_e, p) => {
   if (p.tigerId && !/^\d{1,20}$/.test(String(p.tigerId).trim())) return { error: 'The Tiger ID is the number on your Tiger developer page.' };
   if (p.futuHost && !/^[\w.\-:]{1,100}$/.test(String(p.futuHost).trim())) return { error: 'The OpenD host should look like 127.0.0.1' };
   if (p.schwabCallback && !/^https:\/\/[^\s"'<>]+$/i.test(String(p.schwabCallback).trim())) return { error: 'The Schwab callback URL must start with https://' };
+  SRC_KEYS.forEach(k => { if (p[k] && !SRC_MODES.includes(p[k])) delete p[k]; });
+  if (p.sentiment && !['on', 'off'].includes(p.sentiment)) delete p.sentiment;
   if (p.ibVenue && !['SMART', 'ISLAND', 'NYSE', 'ARCA', 'BATS', 'IEX'].includes(p.ibVenue)) delete p.ibVenue;
   for (const k in PLAIN) if (typeof p[k] === 'string' || typeof p[k] === 'number') { const v = String(p[k]).trim().slice(0, 400); if (v) s[k] = typeof PLAIN[k] === 'number' ? (+v || PLAIN[k]) : v; else delete s[k]; }
   const str = (o, max) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => AI_IDS.includes(k) && typeof v === 'string').map(([k, v]) => [k, v.trim().slice(0, max)]));
@@ -173,10 +223,16 @@ ipcMain.handle('settings:set', (_e, p) => {
 });
 ipcMain.handle('keys:clearAll', () => { const s = readJson('settings.json', {}); delete s.secrets; Object.values(LEGACY).forEach(k => delete s[k]); SECRETS.forEach(k => { delete s[k]; delete sessionSecrets[k]; }); writeJson('settings.json', s); return publicSettings(); });
 ipcMain.handle('keys:folder', () => { shell.openPath(dir()); return true; });
+ipcMain.handle('diag:copy', () => { const t = diag(); clipboard.writeText(t); return { ok: true, lines: t.split('\n').length }; });
+ipcMain.handle('diag:folder', () => { fs.mkdirSync(path.dirname(logFile()), { recursive: true }); shell.openPath(path.dirname(logFile())); return true; });
+// update check: newest GitHub release vs this version
+ipcMain.handle('update:check', () => require('./update').check(app.getVersion()));
 ipcMain.handle('key:test', async (_e, which) => {   // key test
   const s = settings();
   try {
     if (which === 'fmpKey') { if (!s.fmpKey) return { ok: false, msg: 'No FMP key saved.' }; if (!finData.fmpCount(dir(), 1)) return { ok: false, msg: "Today's FMP calls are used up; try again tomorrow." }; const n = await provider.testFmp(s.fmpKey); return { ok: true, msg: `FMP OK: ${n}` }; }
+    if (which === 'fredKey') { if (!s.fredKey) return { ok: false, msg: 'No FRED key saved.' }; fred.clearCache(); return { ok: true, msg: 'FRED OK: ' + await fred.test(s.fredKey) }; }
+    if (which === 'yf') return await yfsrc.check();
     if (which === 'tvKey' || which === 'obKey') { if (!s[which]) return { ok: false, msg: 'No Databento key saved for this feed.' }; const r = await require('./dbdepth').test(s[which], which === 'tvKey' ? 'XNAS.ITCH' : 'XNYS.PILLAR'); return { ok: true, msg: 'Databento OK: ' + r }; }
     const B = require('./brokers').BROKERS[which];
     if (B) { const r = await B.test(s); return { ok: true, msg: B.name + ' OK: ' + r }; }
@@ -299,9 +355,35 @@ function createWindow() {
   const w = new BrowserWindow({ width: 1440, height: 900, minWidth: 1000, minHeight: 640, backgroundColor: '#000000', title: 'Equity Desk',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   w.loadFile(path.join(__dirname, 'index.html'));
+  w.on('closed', () => { sent.stop(); yfsrc.stop(); if (process.platform !== 'darwin') app.quit(); });   // hidden FinBERT window must not keep the app alive
   try { wlOwn = fs.readFileSync(file('watchlists.json'), 'utf8'); } catch (e) {} watchWl(w);
   w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  w.webContents.on('console-message', (_e, level, msg, line, src) => { if (level >= 3) log('error', 'page: ' + msg + ' (' + path.basename(String(src || '')) + ':' + line + ')'); });
+  w.webContents.on('render-process-gone', (_e, d) => log('error', 'window crashed: ' + d.reason + ' (exit ' + d.exitCode + ')'));
+  w.webContents.on('unresponsive', () => log('warn', 'window not responding'));
   w.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); if (/^https?:\/\//.test(url)) shell.openExternal(url); } });
 }
-app.whenReady().then(() => { ind.init(dir()); Menu.setApplicationMenu(null); createWindow(); app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow()); });
+// eqai://app/... = app files (FinBERT page + WASM only), eqai://app/model/... = downloaded model (same origin)
+const EQAI_APP = ['src/finbert.html', 'src/finbert-page.js', 'vendor/ai/transformers.min.js', 'vendor/ai/ort-wasm-simd-threaded.jsep.mjs', 'vendor/ai/ort-wasm-simd-threaded.jsep.wasm'];
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.onnx': 'application/octet-stream' };
+function eqaiFile(u) {
+  const rel = decodeURIComponent(u.pathname).replace(/^\/+/, '');
+  if (u.host !== 'app') return null;
+  if (EQAI_APP.includes(rel)) return path.join(__dirname, '..', rel);
+  if (rel.startsWith('model/')) { const base = path.join(dir(), 'models'), f = path.resolve(base, rel.slice(6)); return f.startsWith(base + path.sep) && sent.FILES.some(([x]) => f === path.join(base, 'finbert', x)) ? f : null; }
+  return null;
+}
+function serveEqai() {
+  protocol.handle('eqai', async req => {
+    const f = eqaiFile(new URL(req.url)), h = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cache-Control': 'no-store' };
+    if (!f) return new Response('not found', { status: 404, headers: h });
+    try { const body = await fs.promises.readFile(f);   // asar-aware read
+      return new Response(body, { status: 200, headers: Object.assign(h, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }) }); }
+    catch (e) { return new Response('not found', { status: 404, headers: h }); }
+  });
+}
+const broadcast = (ch, v) => BrowserWindow.getAllWindows().forEach(w => { if (!w.isDestroyed()) w.webContents.send(ch, v); });
+app.on('before-quit', () => { yfsrc.stop(); sent.stop(); });
+app.whenReady().then(() => { serveEqai(); sent.init(dir(), broadcast); yfsrc.init(dir(), () => settings().pythonPath); provider.useSources(() => { const s = settings(); return { quotes: s.srcQuotes, bars: s.srcBars, options: s.srcOptions }; }, yfsrc); });
+app.whenReady().then(() => { log('info', 'start ' + app.getVersion() + ' on ' + os.type() + ' ' + os.release()); ind.init(dir()); Menu.setApplicationMenu(null); createWindow(); app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow()); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

@@ -52,8 +52,9 @@ async function yahooQuote(sym) {
 }
 // longest history Yahoo gives per interval
 const HIST = { '1m': '5d', '2m': '1mo', '5m': '1mo', '15m': '1mo', '30m': '1mo', '60m': '2y', '1d': '10y', '1wk': 'max', '1mo': 'max' };
+const barPlan = (rg, iv, more) => { const [yi] = IVS[iv]; return { yi, yr: more ? HIST[yi] || YR[rg] : YR[rg] }; };
 async function yahooBars(sym, rg, iv, more) {
-  const [yi] = IVS[iv], yr = more ? HIST[yi] || YR[rg] : YR[rg];
+  const { yi, yr } = barPlan(rg, iv, more);
   const r = await yahooChart(sym, yr, yi), q = r.indicators.quote[0], out = [];
   (r.timestamp || []).forEach((t, i) => {
     if (q.close[i] == null || q.open[i] == null) return;
@@ -112,19 +113,30 @@ function mockBars(sym, n, step) { let x = mockSeed(sym), p = 50 + (x % 400); con
 // limited parallel requests
 async function pool(items, n, fn) { const out = new Array(items.length); let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } })); return out; }
+// source order per panel: auto = Yahoo, then yfinance if Yahoo fails; yahoo = Yahoo only; yf = yfinance first
+let srcPref = () => ({}), yf = null;
+function useSources(getPref, yfMod) { srcPref = getPref; yf = yfMod; }
+async function withBackup(kind, viaYahoo, viaYf) {
+  const mode = (srcPref() || {})[kind] || 'auto';
+  if (!yf || mode === 'yahoo') return viaYahoo();
+  const [a, b] = mode === 'yf' ? [viaYf, viaYahoo] : [viaYahoo, viaYf];
+  try { return await a(); }
+  catch (e1) { try { return await b(); } catch (e2) { throw new Error(String(e1.message || e1) + ' · backup: ' + String(e2.message || e2)); } }
+}
 const MAX_SYMS = 500;
 async function quotes(symbols) {
   if (process.env.EQUITY_MOCK) return symbols.map(clean).filter(Boolean).map(s => { const b = mockBars(s, 160, 86400), l = b[b.length - 1], pr = b[b.length - 2].close; return { symbol: s, price: l.close, prev: pr, chg: l.close - pr, pct: (l.close / pr - 1) * 100, high: l.high, low: l.low, vol: l.volume, src: 'Mock', time: Date.now() }; });
   const syms = [...new Set(symbols.map(clean).filter(Boolean))].slice(0, MAX_SYMS);
-  const res = await pool(syms, 12, s => yahooQuote(s)
+  const res = await pool(syms, 12, s => withBackup('quotes', () => yahooQuote(s), async () => Object.assign(await yf.quote(s), { time: Date.now(), src: 'yfinance' }))
     .catch(e => ({ symbol: s, error: String(e.message || e) })));
   return res;
 }
 async function bars(symbol, range, interval, more) {
   const s = clean(symbol), { range: rg, iv } = plan(range, interval);
   if (process.env.EQUITY_MOCK) { const step = IVS[iv][1], n = Math.max(20, Math.min(400, Math.round(step >= 86400 ? DAYS[rg] * 86400 * 0.69 / step : DAYS[rg] * 23400 / step))); return { symbol: s, range: rg, iv, more: !!more, bars: mockBars(s, more ? Math.min(2000, n * 4) : n, step) }; }
-  const data = await yahooBars(s, rg, iv, more);
-  return { symbol: s, range: rg, iv, more: !!more, bars: data };
+  let src = 'Yahoo';
+  const data = await withBackup('bars', () => yahooBars(s, rg, iv, more), async () => { const { yi, yr } = barPlan(rg, iv, more), b = merge(await yf.bars(s, yr, yi), IVS[iv][2]); src = 'yfinance'; return b; });
+  return { symbol: s, range: rg, iv, more: !!more, bars: data, src };
 }
 // latest trade
 let mockTick = {};
@@ -274,14 +286,14 @@ function mockChain(sym, spot) {
       const T = d / 365, sd = S * iv * Math.sqrt(T), c = Math.max(S - K, 0) + sd * 0.4 * Math.exp(-m * m / (2 * iv * iv * T)), pp = Math.max(K - S, 0) + sd * 0.4 * Math.exp(-m * m / (2 * iv * iv * T));
       calls.push({ k: K, oi: oiC, v: Math.round(oiC * rnd() * 0.5), iv, bid: c * 0.98, ask: c * 1.02, last: c }); puts.push({ k: K, oi: oiP, v: Math.round(oiP * rnd() * 0.5), iv: iv + 0.02, bid: pp * 0.98, ask: pp * 1.02, last: pp }); }
     exps.push({ exp: e, calls, puts }); }
-  return { symbol: sym, spot: S, at: now, mock: true, exps };
+  return { symbol: sym, spot: S, at: now, mock: true, hv: 0.3, exps };
 }
 // cached 5 min; force skips the cache
 function options(symbol, days, spot, force) {
   const s = clean(symbol), d = Math.max(1, Math.min(120, +days || 60));
   if (process.env.EQUITY_MOCK) return Promise.resolve(mockChain(s, +spot));
   const key = s + '|' + d, c = optCache.get(key); if (c && !force && Date.now() - c.t < 5 * 60e3) return c.p;
-  const p = loadChain(s, d, spot); optCache.set(key, { t: Date.now(), p }); p.catch(() => { if (optCache.get(key) && optCache.get(key).p === p) optCache.delete(key); });
+  const p = withBackup('options', () => loadChain(s, d, spot), () => loadChainYf(s, d, spot)); optCache.set(key, { t: Date.now(), p }); p.catch(() => { if (optCache.get(key) && optCache.get(key).p === p) optCache.delete(key); });
   return p;
 }
 async function loadChain(s, d, spot) {
@@ -293,7 +305,20 @@ async function loadChain(s, d, spot) {
   const chains = await pool(want, 4, async e => { try { const o = first.options && first.options[0] && first.options[0].expirationDate === e ? first : (await yJson(url + '?date=' + e)).optionChain.result[0];
     const ch = (o.options || [])[0] || {}; return { exp: e, calls: (ch.calls || []).map(optRow).filter(x => x.k), puts: (ch.puts || []).map(optRow).filter(x => x.k) }; } catch (er) { return null; } });
   const q = first.quote || {}, v = { symbol: s, spot: num(q.regularMarketPrice) || +spot || null, at: Math.floor(now), exps: chains.filter(x => x && (x.calls.length || x.puts.length)) };
+  await addHv(v, s);   // backup IV
   if (!v.exps.length) throw new Error('No options data for ' + s);
   return v;
 }
-module.exports = { zhInfo, options, zhName, tick, quotes, bars, book, clean, stats, fx, testFmp, yJson, UA };
+// 1-year historical volatility
+async function addHv(v, s) {
+  try { const b = await bars(s, '1Y', 'D'); const r = rets(b.bars).map(x => x.r); if (r.length > 30) { const m = r.reduce((a, x) => a + x, 0) / r.length; v.hv = Math.sqrt(r.reduce((a, x) => a + (x - m) ** 2, 0) / r.length * 252); } } catch (e) {}
+}
+// same chain from yfinance
+async function loadChainYf(s, d, spot) {
+  const r = await yf.options(s, d), now = Date.now() / 1000;
+  const exps = (r.chains || []).filter(c => c.expirationDate + 86400 > now).map(c => ({ exp: c.expirationDate, calls: (c.calls || []).map(optRow).filter(x => x.k), puts: (c.puts || []).map(optRow).filter(x => x.k) })).filter(x => x.calls.length || x.puts.length);
+  if (!exps.length) throw new Error('No options data for ' + s);
+  const v = { symbol: s, spot: num(r.spot) || +spot || null, at: Math.floor(now), exps, src: 'yfinance' };
+  await addHv(v, s); return v;
+}
+module.exports = { useSources, withBackup, zhInfo, options, zhName, tick, quotes, bars, book, clean, stats, fx, testFmp, yJson, UA };

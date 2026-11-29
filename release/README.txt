@@ -1,6 +1,6 @@
-EQUITY DESK BETA 1.0 - READ ME
-==============================
-Version 1.1.0-beta.5 (Beta 1.1.4). This is a beta: expect rough edges, and please report problems.
+EQUITY DESK BETA 1.2.0 - READ ME
+================================
+Version 1.2.0-beta.1 (Beta 1.2.0). This is a beta: expect rough edges, and please report problems.
 
 
 1. RESEARCH ONLY, NOT TRADING
@@ -12,7 +12,7 @@ financial advice. You make your own decisions and carry your own risk.
 
 2. INSTALL AND START
 --------------------
-Run EquityDesk-Setup-1.1.0-beta.5.exe (no admin needed). If SmartScreen warns: More info > Run anyway.
+Run EquityDesk-Setup-1.2.0-beta.1.exe (no admin needed). If SmartScreen warns: More info > Run anyway.
 Or unzip the portable version and run EquityDesk.exe.
 First launch asks for the display language (English, or Traditional Chinese for Hong Kong), a display name, primary market, location, time zone, primary currency and a free
 AI model (Gemma 4 or gpt-oss through Ollama). Change them later in SET > Profile and SET > AI assistant;
@@ -22,13 +22,17 @@ in Chinese, and NEWS, DESK headlines, company names and FIN company profiles com
 WSJ 華爾街日報, NYT 紐約時報中文網, BBC 中文, FT中文網), with English sources after them when there is
 little Chinese coverage. Tickers, commands (DESK, MON, NVDA F8...) and file formats stay the same in every language.
 
-Tabs (Ctrl+number): 1 DESK  2 MON  3 GP (charts)  4 FIN  5 VAL  6 QUANTS (coming soon)  7 NEWS  8 SET  9 HELP.
-Custom indicators and custom UI are inside SET: SET > Custom (Ctrl+Shift+8).
+Tabs (Ctrl+number): 1 DESK  2 MON  3 GP (charts)  4 FIN  5 VAL  6 QUANTS (coming soon)  7 NEWS  8 MACRO  9 SET (Help is inside SET, or press F1).
+Custom indicators and custom UI are inside SET: SET > Custom (Ctrl+Shift+9).
 Options panel (GP > Add > Options, or type GEX / NVDA GEX; US stocks and ETFs): net GEX, call wall, put wall,
 zero gamma, max pain, expected move, put/call ratios, ATM implied volatility, and GEX / open interest by strike,
 from Yahoo option chains. It follows the active chart like NEWS.
 Type commands like Bloomberg: NVDA then F8, 700 HK, SPX <F10>, NVDA BOOK, NVDA FA, ASK <question>.
 F1 or HELP lists every command and key.
+
+Problems? SET > Updates and problem reports > Copy diagnostics copies the details we need (app version,
+Windows version, memory, data sources, recent errors; never your keys or name). Paste it into your report.
+The same box checks GitHub for a newer version; it can show a notice at start-up (switch off there).
 
 3. YOUR FILES AND API KEYS
 --------------------------
@@ -42,17 +46,30 @@ Open it from SET > API keys and privacy > Show settings folder.
     skin.json         your Custom UI theme
     lang.json         display language
     fmp-cache.json    saved FMP answers (7 days) and today's FMP call count
+    fred-cache.json   last FRED answer, shown when FRED can't be reached
+    models\finbert\   the FinBERT model, if you downloaded it (Remove model in SET deletes it)
+    yf_bridge.py      small helper the app runs with your Python for yfinance (only if you use it)
     indicators\       copies of your custom indicators
+    logs\             equitydesk.log, recent errors (for Copy diagnostics)
 
-API keys (FMP, Databento, AI providers, brokers) are stored only in settings.json on this PC, encrypted
+API keys (FMP, FRED, Databento, AI providers, brokers) are stored only in settings.json on this PC, encrypted
 with your Windows account (Windows DPAPI through Electron safeStorage). Another Windows user or another PC
 cannot decrypt them. Keys are decrypted only inside the app's background process, are never shown in the
 window, are kept out of logs, error messages and exports, and each key is only sent to the service it
 belongs to. If Windows secure storage is unavailable, keys are kept in memory only and forgotten when the
 app closes. SET > API keys and privacy shows the status and has "Remove all keys".
 
-Data sources: quotes, charts, MON and DESK use Yahoo Finance (free, no key). An FMP key is optional and is
-used only for FIN revenue segments, never for live data, so the free plan's 250 calls a day last.
+Data sources (SET > Data providers):
+  Quotes, MON, DESK, charts and Options use Yahoo Finance (free, no key). If Yahoo fails and you have
+    Python 3 with yfinance (pip install yfinance), the app asks yfinance for the same data instead. You can
+    choose "Yahoo only" or "yfinance first" per screen. Without Python everything works as before.
+  FIN uses Yahoo; an optional FMP key adds revenue segments, never live data, so the free plan's
+    250 calls a day last.
+  MACRO (tab 8) uses FRED, the free database of the Federal Reserve Bank of St. Louis. Get a free key at
+    fredaccount.stlouisfed.org (API Keys), paste it in SET > Data providers > FRED API key, Save, Test.
+  News mood uses FinBERT, a finance language model that runs on this PC after a one-time 111 MB
+    download (SET > Data providers). Headlines never leave your PC. Only English headlines are scored.
+    It is a rough guide, not a signal.
 
 4. WATCHLISTS (watchlists.json)
 -------------------------------
